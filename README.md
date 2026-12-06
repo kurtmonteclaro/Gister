@@ -2,7 +2,7 @@
 
 Ship better code with intelligent code reviews.
 
-Gister is an AI-powered code review workspace for GitHub repositories. Phase 2 adds a public landing page, an explicitly labeled product example, and a guest workspace with light and dark themes. The preview runs without credentials. GitHub authentication and repository analysis are planned for later phases.
+Gister is an AI-powered code review workspace for GitHub repositories. Phase 3 adds GitHub OAuth, protected workspace routes, synchronized profiles, and persistent account settings. The landing page and its labeled product example remain public.
 
 ## Local development
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost on port 3000](http://localhost:3000) for the landing page or visit `/dashboard` for the workspace. The server-side integration settings reserved for later phases are listed in `.env.example`.
+Open [localhost on port 3000](http://localhost:3000) for the landing page or visit `/dashboard` for the workspace. Configure the project, OAuth callbacks, environment variables, and migrations using the [authentication setup guide](docs/AUTH_SETUP.md).
 
 ## Verification
 

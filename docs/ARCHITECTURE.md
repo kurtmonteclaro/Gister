@@ -1,10 +1,10 @@
 # Gister architecture
 
-## Phase 2 runtime
+## Phase 3 runtime
 
-Gister is a single Next.js App Router application targeting Node.js 24 on Vercel. The public landing page is at `/` and the empty guest workspace starts at `/dashboard`. The workspace route group shares a layout and keeps the existing repository, review, and guide URLs. `/findings` redirects to `/security`. The GitHub sign-in entry at `/sign-in` directs visitors to the guest workspace during the UI phase.
+The landing page and labeled product preview are public. The workspace verifies identity and reads the user's profile. Account actions independently verify the user and constrain queries to that user's ID under RLS.
 
-Page bodies remain server components. Small client boundaries handle navigation, finding filters, appearance controls, dialogs, and notifications. The product preview passes labeled example rows to the same table component used by the Security page. The workspace has no external data source.
+Next.js Proxy and request-scoped Supabase SSR clients refresh sessions. Proxy forwards refreshed cookies into the request and returns private, no-store responses. The callback exchanges the PKCE code in memory and establishes a separate session using only Supabase access and refresh tokens. GitHub provider credentials are discarded. AES-256-GCM seals HttpOnly cookies with random nonces and cookie-name authentication. Cookies use SameSite=Lax and Secure on HTTPS. The browser client supports anonymous operations. Authenticated mutations run on the server.
 
 The design system uses semantic CSS tokens in `src/app/globals.css`, shared shadcn/ui conventions, local Geist fonts, and Lucide icons. Theme selection follows the system by default and stores explicit preferences in browser storage. A fixed initialization script applies the allowlisted preference before paint. Navigation drawers and confirmations use native modal dialogs. The workspace route group supplies loading and error boundaries.
 
@@ -23,25 +23,20 @@ The design system uses semantic CSS tokens in `src/app/globals.css`, shared shad
 
 When an integration is introduced, its App Router handler under `src/app/api` will authenticate the request, validate its payload, and call a feature service. Services under `src/server/services` will own authorization and workflow decisions. Database adapters under `src/server/db` will own queries and transactions. External clients under `src/server/integrations` will own provider-specific request and response mapping. These directories are added with the features that use them.
 
-Supabase Auth will broker GitHub OAuth. Configure the GitHub client ID and secret in the provider settings in Supabase. The application will validate the signed-in user and separately check GitHub repository access before using Octokit. A Supabase user session alone does not establish access to a GitHub repository.
+Supabase Auth brokers GitHub sign-in. Future repository connections must independently check repository access.
 
-The server environment reader validates settings on first use by each adapter. A user-scoped Supabase adapter receives the project URL and publishable key. A privileged worker receives its own secret key. The Gemini adapter receives only its API key. Validation errors identify configuration fields. The shell can build and render without any provider configured.
+## Database ownership
 
-## Preliminary data model
+| Relations                                           | Ownership and lifecycle                                                                                                              |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| profiles, user_settings                             | Auth triggers provision one row per user. Users can edit their own display name and default severity.                                |
+| github_connections                                  | Auth identity changes synchronize provider IDs. The table stores metadata only.                                                      |
+| repositories, review_jobs, reviews, review_findings | User-owned repository, idempotent queued job, one result per job, and per-review findings. Foreign keys enforce the ownership chain. |
+| quality_scores, security_findings, pull_requests    | Scores belong to a review, security rule details to a finding, and pull requests to a repository.                                    |
+| conversations, conversation_messages                | Users own threads and their messages inherit access through the thread.                                                              |
+| usage_events, audit_logs                            | Account deletion cascades through usage records and clears the owner on retained audit records.                                      |
 
-```text
-auth.users  1 ─── *  repositories  1 ─── *  review_runs  1 ─── *  findings
-```
-
-| Relation       | Identity and constraints                                                                                            | Access                            |
-| -------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `repositories` | Owner and numeric GitHub repository ID form a unique connection. The display name can change.                       | Authenticated owner may read.     |
-| `review_runs`  | A request key is unique per connection. A full commit SHA identifies the snapshot. State and timestamps must agree. | Ownership follows the repository. |
-| `findings`     | Each row belongs to one review and records source, severity, title, file path, and optional line range.             | Ownership follows the review.     |
-
-The migration enables RLS on all three tables. Anonymous users have no table grants. Authenticated users receive SELECT. The service role can write and bypasses RLS, so future privileged handlers must check ownership before each operation. Cascading deletes remove descendants of a deleted connection or account. The schema stores metadata only. Secret values, OAuth tokens, raw sources, diffs, and model transcripts have no storage fields here.
-
-The local database suite creates Supabase-compatible roles and an `auth.uid()` fixture, applies the migration, and checks isolation between two owners who connected the same GitHub repository. A full Supabase environment will be exercised in the identity phase.
+All 14 relations have RLS and authenticated SELECT policies. Authenticated writes are limited to two account columns. Auth synchronization uses trigger functions in a private schema with an empty search path. The upgrade preserves Phase 1 repository, job, and finding IDs. Maintained database types are in `src/lib/database.types.ts`. See the [setup guide](AUTH_SETUP.md).
 
 ## Asynchronous review design
 

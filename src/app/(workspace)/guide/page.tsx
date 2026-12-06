@@ -1,4 +1,4 @@
-﻿import type { Metadata } from "next";
+import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = { title: "Workspace guide" };
@@ -9,7 +9,7 @@ export default function GuidePage() {
       <div className="page-heading">
         <h1>Workspace guide</h1>
         <p>
-          Explore the preview and see where each part of a code review will
+          Explore your workspace and see where each part of a code review will
           live.
         </p>
       </div>

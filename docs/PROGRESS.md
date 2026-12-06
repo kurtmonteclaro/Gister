@@ -1,5 +1,19 @@
 # Gister progress
 
+## Phase 3 · Database architecture and authentication
+
+Implemented GitHub OAuth through Supabase SSR, PKCE callback exchange, verified workspace access, session refresh and local sign-out. Profiles and GitHub identity links synchronize through Auth triggers. Account Settings saves a display name and a default Security severity with the signed-in user's permissions.
+
+The migration chain creates 14 RLS-protected relations on a fresh database and upgrades a populated Phase 1 schema in place. Only the user's display name and default severity accept authenticated writes. The web application uses the publishable project key. The callback discards GitHub provider credentials before creating the encrypted session cookie.
+
+| Verification                                   | Result                                                                                                                                                     |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Formatting, lint, TypeScript, production build | Passed locally                                                                                                                                             |
+| Vitest                                         | 11 passed, including fresh installation, upgrade, cross-user isolation on all 14 tables, account synchronization, cookie integrity and redirect validation |
+| Playwright                                     | 12 passed on desktop and mobile Chromium against the production build with a loopback Auth and Data API fixture                                            |
+
+Browser tests exercise the installed SDK's PKCE handshake, missing-verifier denial, session refresh, provider-token exclusion, settings persistence, and sign-out. The database tests execute PostgreSQL policies in PGlite with Supabase-compatible Auth fixtures. Hosted project creation, migration deployment, and real GitHub consent require environment-specific setup. See the [manual setup and hosted verification guide](AUTH_SETUP.md).
+
 ## Phase 2 · UI/UX and design system
 
 The public landing page now includes an interactive product preview with explicitly labeled demo findings, feature and workflow sections, a security overview, and a GitHub sign-in entry. The guest workspace starts at `/dashboard` and includes Overview, Repositories, Code Reviews, Security, Pull Requests, AI Assistant, and Settings. The previous findings URL redirects to Security.

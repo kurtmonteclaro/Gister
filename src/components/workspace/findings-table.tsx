@@ -37,12 +37,14 @@ const options = [
 export function FindingsTable({
   rows,
   label,
+  initialSeverity = "all",
 }: {
   rows: readonly FindingRow[];
   label: string;
+  initialSeverity?: Severity | "all";
 }) {
   const [query, setQuery] = useState("");
-  const [severity, setSeverity] = useState("all");
+  const [severity, setSeverity] = useState<string>(initialSeverity);
   const search = query.trim().toLowerCase();
   const filtered = rows.filter(
     (row) =>

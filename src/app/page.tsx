@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import {
   Braces,
   CheckCircle2,
@@ -91,7 +91,7 @@ export default function LandingPage() {
           </p>
           <div className="hero-actions">
             <Link href="/dashboard" className={buttonVariants()}>
-              Explore workspace
+              Open dashboard
             </Link>
             <Link
               href="/sign-in"
@@ -102,7 +102,7 @@ export default function LandingPage() {
             </Link>
           </div>
           <p className="hero-note">
-            Workspace preview available. GitHub sign-in is planned.
+            Use your GitHub account to access your personal workspace.
           </p>
         </section>
         <DashboardPreview />

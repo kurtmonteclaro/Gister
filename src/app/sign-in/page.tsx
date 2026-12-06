@@ -1,13 +1,25 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { GitFork } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
 import { ThemeSwitcher } from "@/components/ui/theme-switcher";
 import { Brand } from "@/components/workspace/brand";
-
+import { SubmitButton } from "@/components/ui/submit-button";
+import { authDestination } from "@/lib/auth-destination";
+import { authConfig } from "@/server/auth/config";
+import { startGitHub } from "./actions";
 export const metadata: Metadata = { title: "GitHub sign-in" };
 
-export default function SignInPage() {
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string; error?: string }>;
+}) {
+  const params = await searchParams;
+  const next = authDestination(params.next);
+  let available = true;
+  try {
+    authConfig();
+  } catch {
+    available = false;
+  }
   return (
     <>
       <header className="marketing-header">
@@ -18,17 +30,26 @@ export default function SignInPage() {
       </header>
       <main className="sign-in-page">
         <div className="panel sign-in-panel">
-          <div className="empty-icon">
-            <GitFork size={22} aria-hidden="true" />
-          </div>
           <h1>GitHub sign-in</h1>
           <p>
-            GitHub authentication is planned for a future release. You can
-            explore the workspace as a guest today.
+            Sign in with GitHub to open your personal code review workspace.
           </p>
-          <Link href="/dashboard" className={buttonVariants()}>
-            Open preview workspace
-          </Link>
+          {(!available || params.error) && (
+            <p role="alert">
+              {!available || params.error === "unavailable"
+                ? "Sign-in is unavailable. Check the server authentication configuration or try again later."
+                : "Sign-in could not be completed. Start again to request a new sign-in link."}
+            </p>
+          )}
+          {available && (
+            <form action={startGitHub}>
+              <input type="hidden" name="next" value={next} />
+              <SubmitButton
+                label="Continue with GitHub"
+                pendingLabel="Opening GitHub…"
+              />
+            </form>
+          )}
         </div>
       </main>
     </>

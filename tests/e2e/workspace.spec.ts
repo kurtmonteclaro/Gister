@@ -1,4 +1,16 @@
-﻿import { test, expect, type Page } from "@playwright/test";
+import {
+  encryptedCookies,
+  sessionName,
+  type Write,
+} from "../../src/server/auth/cookie-store";
+import { test, expect, type Page } from "@playwright/test";
+
+async function login(page: Page, path = "/dashboard") {
+  await page.goto(path);
+  await expect(page).toHaveURL(/\/sign-in\?/);
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
+  await expect(page).toHaveURL(path);
+}
 
 async function workspaceLink(page: Page, label: string, mobile: boolean) {
   if (mobile)
@@ -46,26 +58,136 @@ test("labels the product example and filters its findings", async ({
   ).toBe(true);
 });
 
-test("provides a guest route from the GitHub sign-in entry", async ({
+test("protects direct URLs and rejects failed or unsolicited OAuth callbacks", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page
-    .getByRole("link", { name: "Sign in with GitHub", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "GitHub sign-in" }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Open preview workspace" }).click();
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
-  await expect(page.getByText("No reviews yet")).toBeVisible();
+  for (const route of [
+    "/dashboard",
+    "/settings",
+    "/repositories",
+    "/reviews",
+    "/security",
+    "/assistant",
+    "/pull-requests",
+    "/guide",
+    "/findings",
+  ]) {
+    await page.goto(route);
+    await expect(page).toHaveURL("/sign-in?next=" + encodeURIComponent(route));
+  }
+  await page.goto("/auth/callback?code=unused");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "could not be completed",
+  );
+  await page.goto("/auth/callback?error=denied&next=//example.test");
+  await expect(page).toHaveURL(/\/sign-in\?error=callback/);
+  await page.goto("/sign-in?next=https%3A%2F%2Fexample.test");
+  await page.getByRole("button", { name: "Continue with GitHub" }).click();
+  await expect(page).toHaveURL("/dashboard");
 });
 
-test("navigates the guest workspace and exposes a keyboard-operable shell", async ({
+test("refreshes an expired Supabase session without persisting GitHub credentials", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await login(page);
+  const jar = await context.cookies();
+  const writes: Write[] = [];
+  const adapter = encryptedCookies(
+    () => jar,
+    (batch) => writes.push(...batch),
+    Buffer.from(process.env.GISTER_E2E_KEY!, "hex"),
+    false,
+  );
+  const logical = (await adapter.getAll())?.find((c) => c.name === sessionName);
+  expect(logical?.value.startsWith("base64-")).toBe(true);
+  const session = JSON.parse(
+    Buffer.from(logical!.value.slice(7), "base64url").toString(),
+  );
+  expect(session.provider_token).toBeUndefined();
+  expect(session.provider_refresh_token).toBeUndefined();
+  expect(JSON.stringify(session)).not.toContain("github-provider-canary");
+  expect(await page.evaluate(() => document.cookie)).not.toContain(sessionName);
+  // Advance the stored expiry to exercise SSR refresh using the real fixture-issued refresh token.
+  session.expires_at = 1;
+  const value =
+    "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url");
+  await adapter.setAll!([{ name: sessionName, value, options: {} }], {});
+  await context.addCookies(
+    writes.map((c) => ({
+      name: c.name,
+      value: c.value,
+      url: baseURL!,
+      httpOnly: true,
+    })),
+  );
+  await page.goto("/settings");
+  await expect(
+    page.getByRole("heading", { name: "Account", exact: true }),
+  ).toBeVisible();
+  const refreshedJar = await context.cookies();
+  const restored = encryptedCookies(
+    () => refreshedJar,
+    () => {},
+    Buffer.from(process.env.GISTER_E2E_KEY!, "hex"),
+    false,
+  );
+  const rotated = (await restored.getAll())?.find(
+    (c) => c.name === sessionName,
+  );
+  expect(
+    JSON.parse(Buffer.from(rotated!.value.slice(7), "base64url").toString())
+      .refresh_token,
+  ).not.toEqual(session.refresh_token);
+  await context.addCookies([
+    {
+      name: sessionName,
+      value: "invalid-session",
+      url: baseURL!,
+      httpOnly: true,
+    },
+  ]);
+  await page.goto("/settings");
+  await expect(page).toHaveURL("/sign-in?next=%2Fsettings");
+});
+
+test("saves the verified user's settings and signs out", async ({
+  page,
+  context,
+}) => {
+  await login(page, "/settings");
+  await page.getByLabel("Display name").fill("Ada");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Account preferences saved" }),
+  ).toBeVisible();
+  await page.getByLabel("Default security severity").selectOption("high");
+  await page.getByRole("button", { name: "Save severity" }).click();
+  await expect(page).toHaveURL("/settings?saved=severity");
+  await page.goto("/security");
+  await expect(
+    page.getByRole("combobox", { name: "Filter by severity" }),
+  ).toHaveValue("high");
+  const jar = await context.cookies();
+  const session = jar.find((c) => c.name === "gister-session");
+  expect(session?.httpOnly).toBe(true);
+  expect(JSON.stringify(jar)).not.toContain("github-provider-canary");
+  await page
+    .getByLabel("User profile", { exact: true })
+    .filter({ visible: true })
+    .click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL("/sign-in");
+  await page.goto("/settings");
+  await expect(page).toHaveURL("/sign-in?next=%2Fsettings");
+});
+
+test("navigates the authenticated workspace and exposes a keyboard-operable shell", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/dashboard");
+  await login(page);
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("link", { name: "Skip to content" }),
@@ -128,7 +250,7 @@ test("persists the theme and resets it through an accessible confirmation and to
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/dashboard");
+  await login(page);
   const profile = page
     .getByLabel("User profile", { exact: true })
     .filter({ visible: true });

@@ -1,11 +1,12 @@
-﻿"use client";
+"use client";
 
+import { signOut } from "@/app/sign-in/actions";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ChevronRight,
   ChevronsUpDown,
-  LogIn,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -45,7 +46,7 @@ function WorkspaceNav({
   );
 }
 
-function ProfileMenu() {
+function ProfileMenu({ name }: { name: string }) {
   return (
     <details
       className="profile-menu"
@@ -62,11 +63,11 @@ function ProfileMenu() {
     >
       <summary aria-label="User profile" title="User profile">
         <span className="avatar" aria-hidden="true">
-          G
+          {name.slice(0, 1).toUpperCase()}
         </span>
         <span className="profile-label">
-          <strong>Guest</strong>
-          <small>Preview workspace</small>
+          <strong>{name}</strong>
+          <small>Personal workspace</small>
         </span>
         <ChevronsUpDown
           className="profile-label"
@@ -85,10 +86,12 @@ function ProfileMenu() {
           <Settings size={15} aria-hidden="true" />
           Preferences
         </Link>
-        <Link href="/sign-in">
-          <LogIn size={15} aria-hidden="true" />
-          GitHub sign-in
-        </Link>
+        <form action={signOut}>
+          <button className="drawer-sign-in" type="submit">
+            <LogOut size={16} />
+            Sign out
+          </button>
+        </form>
       </div>
     </details>
   );
@@ -96,7 +99,8 @@ function ProfileMenu() {
 
 export function WorkspaceShell({
   children,
-}: Readonly<{ children: React.ReactNode }>) {
+  name,
+}: Readonly<{ children: React.ReactNode; name: string }>) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -113,7 +117,7 @@ export function WorkspaceShell({
         <Brand />
         <p className="sidebar-label">Workspace</p>
         <WorkspaceNav pathname={pathname} />
-        <ProfileMenu />
+        <ProfileMenu name={name} />
       </aside>
       <dialog
         ref={drawer}
@@ -136,14 +140,12 @@ export function WorkspaceShell({
           pathname={pathname}
           onNavigate={() => drawer.current?.close()}
         />
-        <Link
-          href="/sign-in"
-          className="drawer-sign-in"
-          onClick={() => drawer.current?.close()}
-        >
-          <LogIn size={17} aria-hidden="true" />
-          GitHub sign-in
-        </Link>
+        <form action={signOut}>
+          <button className="drawer-sign-in" type="submit">
+            <LogOut size={17} />
+            Sign out
+          </button>
+        </form>
       </dialog>
       <div className="work-area">
         <header className="topbar">
@@ -174,7 +176,7 @@ export function WorkspaceShell({
           <div className="topbar-tools">
             <ThemeSwitcher />
             <div className="mobile-profile">
-              <ProfileMenu />
+              <ProfileMenu name={name} />
             </div>
           </div>
         </header>

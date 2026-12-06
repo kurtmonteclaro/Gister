@@ -1,4 +1,4 @@
-﻿import type { Metadata } from "next";
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   BookOpen,
@@ -26,12 +26,6 @@ export default function DashboardPage() {
           Workspace guide
         </Link>
       </div>
-      <p className="preview-notice">
-        <strong>Preview workspace</strong>
-        <span>
-          GitHub connections and analysis are planned for future releases.
-        </span>
-      </p>
       <section aria-label="Workspace totals" className="metric-grid">
         <MetricCard
           label="Repositories"

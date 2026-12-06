@@ -7,27 +7,43 @@ const bob = "00000000-0000-4000-8000-000000000002";
 const commit = "a".repeat(40);
 const requestKey = "00000000-0000-4000-8000-000000000003";
 
-describe("initial Supabase migration", () => {
-  let db: PGlite;
-  beforeAll(async () => {
-    db = await PGlite.create();
-    // Supply the identity objects normally provisioned by Supabase Auth.
-    await db.exec(`
+const authFixture = `
       create role anon;
       create role authenticated;
       create role service_role bypassrls;
       create schema auth;
-      create table auth.users (id uuid primary key);
+      create table auth.users (id uuid primary key, raw_user_meta_data jsonb default '{}');
+      create table auth.identities(user_id uuid references auth.users on delete cascade, provider text, provider_id text);
       create function auth.uid() returns uuid language sql stable as
         $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
       grant usage on schema auth to authenticated;
-    `);
-    await db.exec(
-      await readFile(
-        "supabase/migrations/20261206000100_initial_schema.sql",
-        "utf8",
-      ),
+    `;
+const baseline = "supabase/migrations/20261206000100_initial_schema.sql";
+const upgrade = "supabase/migrations/20261207000100_identity_and_reviews.sql";
+
+it("installs the entire schema on an empty project with RLS and no anonymous table access", async () => {
+  const fresh = await PGlite.create();
+  try {
+    await fresh.exec(authFixture);
+    for (const migration of [baseline, upgrade])
+      await fresh.exec(await readFile(migration, "utf8"));
+    const tables = await fresh.query<{ rls: boolean; anonymous: boolean }>(
+      `select relrowsecurity as rls, has_table_privilege('anon',oid,'select') as anonymous from pg_class where relnamespace = 'public'::regnamespace and relkind='r'`,
     );
+    expect(tables.rows).toHaveLength(14);
+    expect(tables.rows.every((row) => row.rls && !row.anonymous)).toBe(true);
+  } finally {
+    await fresh.close();
+  }
+}, 30000);
+
+describe("Supabase migration chain", () => {
+  let db: PGlite;
+  beforeAll(async () => {
+    db = await PGlite.create();
+    // Supply the identity objects normally provisioned by Supabase Auth.
+    await db.exec(authFixture);
+    await db.exec(await readFile(baseline, "utf8"));
     for (const owner of [alice, bob]) {
       await db.query("insert into auth.users values ($1)", [owner]);
       await db.query(
@@ -42,6 +58,17 @@ describe("initial Supabase migration", () => {
     await db.exec(
       "insert into findings (review_id, source, severity, title, file_path) select id, 'semgrep', 'low', 'Example', 'src/app.ts' from review_runs",
     );
+    await db.exec(await readFile(upgrade, "utf8"));
+    await db.exec(`
+      insert into auth.identities select id, 'github', id::text from auth.users;
+      insert into quality_scores(review_id,category,score) select id,'quality',75 from reviews;
+      insert into security_findings(finding_id,rule_id) select id,'example' from review_findings;
+      insert into pull_requests(repository_id,number,title,state) select id,1,'Example PR','open' from repositories;
+      insert into conversations(owner_id,title) select id,'Example thread' from auth.users;
+      insert into conversation_messages(conversation_id,role,body) select id,'user','Example text' from conversations;
+      insert into usage_events(owner_id,event_type,units) select id,'example',1 from auth.users;
+      insert into audit_logs(owner_id,action) select id,'test' from auth.users;
+    `);
   }, 30000);
   afterAll(async () => {
     await db?.close();
@@ -51,7 +78,7 @@ describe("initial Supabase migration", () => {
     for (const owner of [alice, bob]) {
       const expected = await db.query(
         `select r.id, v.id as review, f.id as finding from repositories r
-        join review_runs v on v.repository_id = r.id join findings f on f.review_id = v.id where r.owner_id = $1`,
+        join review_jobs v on v.repository_id = r.id join reviews result on result.job_id = v.id join review_findings f on f.review_id = result.id where r.owner_id = $1`,
         [owner],
       );
       await db.transaction(async (tx) => {
@@ -61,7 +88,7 @@ describe("initial Supabase migration", () => {
         ]);
         // Independent reads detect child-table leakage even when the parent policy works.
         const actual = await tx.query(
-          "select r.id, v.id as review, f.id as finding from repositories r cross join review_runs v cross join findings f",
+          "select r.id, v.id as review, f.id as finding from repositories r cross join reviews v cross join review_findings f",
         );
         expect(actual.rows).toEqual(expected.rows);
       });
@@ -69,7 +96,12 @@ describe("initial Supabase migration", () => {
   });
 
   it("denies anonymous reads and authenticated writes", async () => {
-    for (const table of ["repositories", "review_runs", "findings"]) {
+    for (const table of [
+      "repositories",
+      "review_jobs",
+      "reviews",
+      "review_findings",
+    ]) {
       await expect(
         db.transaction(async (tx) => {
           await tx.exec("set local role anon");
@@ -85,15 +117,117 @@ describe("initial Supabase migration", () => {
     }
   });
 
+  it("isolates every owner relation and denies cross-user preference updates", async () => {
+    const tables = [
+      "profiles",
+      "github_connections",
+      "repositories",
+      "review_jobs",
+      "reviews",
+      "review_findings",
+      "quality_scores",
+      "security_findings",
+      "pull_requests",
+      "conversations",
+      "conversation_messages",
+      "usage_events",
+      "user_settings",
+      "audit_logs",
+    ];
+    const visible = async (owner: string) =>
+      db.transaction(async (tx) => {
+        await tx.exec("set local role authenticated");
+        await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [
+          owner,
+        ]);
+        const ids: string[] = [];
+        for (const table of tables) {
+          const result = await tx.query<{ id: string }>(
+            `select id from public.${table}`,
+          );
+          expect(result.rows).toHaveLength(1);
+          ids.push(result.rows[0]!.id);
+        }
+        return ids;
+      });
+    const a = await visible(alice);
+    const b = await visible(bob);
+    for (const i of tables.keys()) expect(a[i]).not.toEqual(b[i]);
+    await db.transaction(async (tx) => {
+      await tx.exec("set local role authenticated");
+      await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [
+        alice,
+      ]);
+      for (const [table, column, value] of [
+        ["profiles", "display_name", "Ada"],
+        ["user_settings", "default_severity", "high"],
+      ]) {
+        const query = `update ${table} set ${column}=$1 where id=$2 returning id`;
+        expect((await tx.query(query, [value, bob])).rows).toHaveLength(0);
+        expect((await tx.query(query, [value, alice])).rows).toHaveLength(1);
+      }
+    });
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.exec("set local role authenticated");
+        await tx.exec("update profiles set provider_name='changed'");
+      }),
+    ).rejects.toThrow(/permission denied/i);
+  });
+
+  it("synchronizes fresh Auth accounts, linked identities and provider name changes", async () => {
+    await db.transaction(async (tx) => {
+      const id = "00000000-0000-4000-8000-000000000010";
+      await tx.query("insert into auth.users values ($1,$2)", [
+        id,
+        { user_name: "octocat" },
+      ]);
+      await tx.query("insert into auth.identities values ($1,'github','42')", [
+        id,
+      ]);
+      await tx.query("update profiles set display_name='Custom' where id=$1", [
+        id,
+      ]);
+      await tx.query(
+        "update auth.users set raw_user_meta_data=$1 where id=$2",
+        [{ user_name: "updated" }, id],
+      );
+      expect(
+        (
+          await tx.query(
+            "select provider_name,display_name from profiles where id=$1",
+            [id],
+          )
+        ).rows,
+      ).toEqual([{ provider_name: "updated", display_name: "Custom" }]);
+      expect(
+        (await tx.query("select id from user_settings where id=$1", [id])).rows,
+      ).toHaveLength(1);
+      await tx.query("delete from auth.identities where user_id=$1", [id]);
+      expect(
+        (
+          await tx.query(
+            "select id from github_connections where owner_id=$1",
+            [id],
+          )
+        ).rows,
+      ).toHaveLength(0);
+      await tx.query("delete from auth.users where id=$1", [id]);
+      expect(
+        (await tx.query("select id from profiles where id=$1", [id])).rows,
+      ).toHaveLength(0);
+    });
+  });
+
   it("rejects duplicate submissions and terminal runs without timestamps", async () => {
     await expect(
       db.query(
-        "insert into review_runs (repository_id, request_key, commit_sha) select id, $1, $2 from repositories limit 1",
+        "insert into review_jobs (repository_id, request_key, commit_sha) select id, $1, $2 from repositories limit 1",
         [requestKey, commit],
       ),
     ).rejects.toThrow(/unique constraint/i);
     await expect(
-      db.exec("update review_runs set status = 'completed'"),
+      db.exec("update review_jobs set status = 'completed'"),
     ).rejects.toThrow(/check constraint/i);
   });
 });
