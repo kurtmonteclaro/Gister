@@ -1,6 +1,10 @@
 # Gister architecture
 
-## Phase 3 runtime
+## Phase 4 repository access
+
+The repository catalog uses authenticated Server Components and Server Actions. The GitHub service verifies the token subject against the Auth-linked GitHub ID. A separate repository authorization callback encrypts a credential server-side. Imports and synchronization re-fetch metadata by immutable repository ID, verify public visibility and ownership, and commit the snapshot under a restricted RLS database role. Local removal only affects Supabase. See [GitHub setup](GITHUB_SETUP.md) for credentials, scopes, and operator verification.
+
+## Phase 3 authentication
 
 The landing page and labeled product preview are public. The workspace verifies identity and reads the user's profile. Account actions independently verify the user and constrain queries to that user's ID under RLS.
 
@@ -23,7 +27,7 @@ The design system uses semantic CSS tokens in `src/app/globals.css`, shared shad
 
 When an integration is introduced, its App Router handler under `src/app/api` will authenticate the request, validate its payload, and call a feature service. Services under `src/server/services` will own authorization and workflow decisions. Database adapters under `src/server/db` will own queries and transactions. External clients under `src/server/integrations` will own provider-specific request and response mapping. These directories are added with the features that use them.
 
-Supabase Auth brokers GitHub sign-in. Future repository connections must independently check repository access.
+Supabase Auth brokers GitHub sign-in. Repository access is authorized separately. The Octokit adapter in `src/server/github/service.ts` verifies the linked account and repository owner. The database adapter in `src/server/github/storage.ts` persists credentials and repository metadata in user-scoped transactions.
 
 ## Database ownership
 

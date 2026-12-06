@@ -37,7 +37,18 @@ export type Database = {
         "owner_id" | "github_user_id"
       >;
       repositories: Table<
-        Owner & { github_repository_id: number; full_name: string },
+        Owner & {
+          github_repository_id: number;
+          full_name: string;
+          description: string | null;
+          language: string | null;
+          default_branch: string | null;
+          visibility: "public" | null;
+          github_updated_at: string | null;
+          stars: number | null;
+          forks: number | null;
+          synced_at: string | null;
+        },
         "owner_id" | "github_repository_id" | "full_name"
       >;
       review_jobs: Table<

@@ -13,6 +13,9 @@ const schemas = {
     SUPABASE_SECRET_KEY: requiredKey,
   }),
   gemini: z.object({ GEMINI_API_KEY: requiredKey }),
+  githubStorage: z.object({
+    GITHUB_DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
+  }),
 };
 
 export type Integration = keyof typeof schemas;

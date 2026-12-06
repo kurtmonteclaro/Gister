@@ -21,6 +21,32 @@ async function workspaceLink(page: Page, label: string, mobile: boolean) {
     .click();
 }
 
+test("filters imported repositories and opens the GitHub connection page", async ({
+  page,
+}) => {
+  await login(page, "/repositories");
+  await expect(page.getByText("No repositories on this page")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Repository name" }).fill("docs");
+  await page.getByRole("textbox", { name: "Language" }).fill("TypeScript");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("No matching repositories")).toBeVisible();
+  await page
+    .getByRole("link", { name: "Connect or import repositories" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Authorize GitHub connection" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Authorize GitHub connection" })
+    .click();
+  await expect(page).toHaveURL("/repositories/connect?notice=connection");
+  await expect(
+    page.getByText(/Connection failed\. Use the same GitHub account/),
+  ).toBeVisible();
+  await page.goto("/repositories/connect?page=-1");
+  await expect(page.getByText("Invalid repository filters.")).toBeVisible();
+});
+
 test("labels the product example and filters its findings", async ({
   page,
 }) => {

@@ -17,8 +17,8 @@ export default function GuidePage() {
         <section>
           <h2>Repositories</h2>
           <p>
-            A connection will associate a GitHub repository you can access with
-            this workspace. Reviews will reference a specific commit.
+            Authorize your GitHub account and import public repositories you
+            own. Sync a repository to refresh its metadata.
           </p>
           <Link href="/repositories">View repositories</Link>
         </section>

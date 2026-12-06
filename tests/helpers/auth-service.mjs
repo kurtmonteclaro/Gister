@@ -19,12 +19,21 @@ http
     if (url.pathname === "/health") return json(res, 200, { ready: true });
     if (url.pathname === "/auth/v1/authorize") {
       const callback = url.searchParams.get("redirect_to");
+      const repositoryCallback =
+        callback === "http://127.0.0.1:3184/auth/github/callback";
       if (
-        callback !== "http://127.0.0.1:3184/auth/callback" ||
+        (!repositoryCallback &&
+          callback !== "http://127.0.0.1:3184/auth/callback") ||
         url.searchParams.get("provider") !== "github" ||
+        (repositoryCallback &&
+          url.searchParams.get("scopes") !== "read:user user:email") ||
         url.searchParams.get("code_challenge_method")?.toLowerCase() !== "s256"
       )
         return json(res, 400, { message: "Invalid authorize request" });
+      if (repositoryCallback) {
+        res.writeHead(302, { location: callback + "?error=access_denied" });
+        return res.end();
+      }
       const code = randomUUID();
       codes.set(code, url.searchParams.get("code_challenge"));
       res.writeHead(302, { location: callback + "?code=" + code });
@@ -112,6 +121,15 @@ http
     const token = req.headers.authorization?.slice(7);
     const account = sessions.get(token);
     if (!account) return json(res, 401, { message: "Session invalid" });
+    if (
+      url.pathname === "/rest/v1/repositories" &&
+      ["HEAD", "GET"].includes(req.method)
+    ) {
+      if (url.searchParams.get("owner_id") !== "eq." + account.user.id)
+        return json(res, 403, { message: "Owner mismatch" });
+      res.setHeader("content-range", "*/0");
+      return json(res, 200, []);
+    }
     if (url.pathname === "/auth/v1/user") return json(res, 200, account.user);
     if (url.pathname === "/auth/v1/logout") {
       sessions.delete(token);

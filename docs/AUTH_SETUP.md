@@ -32,7 +32,7 @@ npx supabase@2 db push --linked
 npx supabase@2 migration list --linked
 ```
 
-Enter the project's database password if prompted. A fresh project should list both `20261206000100` and `20261207000100` after the push. A project with the recorded Phase 1 migration should receive only the second migration. If a database has manually applied SQL and mismatched migration history, reconcile that history before pushing. The upgrade migrates existing results and backfills profiles, settings, and GitHub identity links in a transaction. [Supabase migration guide](https://supabase.com/docs/guides/local-development/database-migrations)
+Enter the project's database password if prompted. A fresh project should list `20261206000100`, `20261207000100`, and `20261207000200` after the push. A project with the recorded Phase 1 migration should receive the two subsequent migrations. If a database has manually applied SQL and mismatched migration history, reconcile that history before pushing. The upgrade migrates existing results and backfills profiles, settings, and GitHub identity links in a transaction. [Supabase migration guide](https://supabase.com/docs/guides/local-development/database-migrations)
 
 ## Configure the application
 
@@ -65,3 +65,5 @@ Before configuration, the landing page stays available and protected workspace U
 Open `http://localhost:3000/settings` in a private browser window. Continue with GitHub and approve the OAuth prompt. After returning to Settings, verify your account email, save a display name, reload the page, and sign out via the profile menu. Reopening Settings should return to sign-in. Use a second browser profile and GitHub account to verify that each user sees their own profile and preferences.
 
 A callback mismatch at GitHub points to the GitHub OAuth App's authorization callback. A return to the wrong Gister host points to the Supabase redirect allowlist or `APP_ORIGIN`. An account profile load error after successful sign-in warrants checking migration history. Auth, proxy, and callback responses should bypass shared caches. Configure infrastructure logs to redact cookies, authorization headers, and callback query strings.
+
+Repository access also requires the [Phase 4 setup](GITHUB_SETUP.md).
