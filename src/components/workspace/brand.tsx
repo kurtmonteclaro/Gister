@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export function Brand() {
   return (
-    <Link href="/" aria-label="Gister overview" className="brand">
+    <Link href="/" aria-label="Gister home" className="brand">
       <span className="brand-mark" aria-hidden="true">
         <i />
         <i />

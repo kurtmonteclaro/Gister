@@ -1,14 +1,19 @@
 # Gister architecture
 
-## Phase 1 runtime
+## Phase 2 runtime
 
-Gister is a single Next.js App Router application targeting Node.js 24 on Vercel. The overview, repository list, review history, findings, and guide are prerendered. They represent an empty local workspace. The shell reads no external data. Navigation uses a small client boundary for the active pathname. The page bodies remain server components passed through that boundary.
+Gister is a single Next.js App Router application targeting Node.js 24 on Vercel. The public landing page is at `/` and the empty guest workspace starts at `/dashboard`. The workspace route group shares a layout and keeps the existing repository, review, and guide URLs. `/findings` redirects to `/security`. The GitHub sign-in entry at `/sign-in` directs visitors to the guest workspace during the UI phase.
+
+Page bodies remain server components. Small client boundaries handle navigation, finding filters, appearance controls, dialogs, and notifications. The product preview passes labeled example rows to the same table component used by the Security page. The workspace has no external data source.
+
+The design system uses semantic CSS tokens in `src/app/globals.css`, shared shadcn/ui conventions, local Geist fonts, and Lucide icons. Theme selection follows the system by default and stores explicit preferences in browser storage. A fixed initialization script applies the allowlisted preference before paint. Navigation drawers and confirmations use native modal dialogs. The workspace route group supplies loading and error boundaries.
 
 | Location                              | Responsibility                                                      |
 | ------------------------------------- | ------------------------------------------------------------------- |
 | `src/app`                             | Route composition, metadata, design tokens, responsive styles       |
 | `src/components/ui`                   | Reusable shadcn/ui primitives and variants                          |
 | `src/components/workspace`            | Workspace navigation, empty states, and shell presentation          |
+| `src/components/marketing`            | Public product preview and its example data                         |
 | `src/lib`                             | Runtime-neutral utilities                                           |
 | `src/server/config`                   | Typed integration settings and server-only environment access       |
 | `supabase/migrations`                 | Ordered PostgreSQL DDL, constraints, grants, and ownership policies |
@@ -36,7 +41,7 @@ auth.users  1 ─── *  repositories  1 ─── *  review_runs  1 ───
 
 The migration enables RLS on all three tables. Anonymous users have no table grants. Authenticated users receive SELECT. The service role can write and bypasses RLS, so future privileged handlers must check ownership before each operation. Cascading deletes remove descendants of a deleted connection or account. The schema stores metadata only. Secret values, OAuth tokens, raw sources, diffs, and model transcripts have no storage fields here.
 
-The local database suite creates Supabase-compatible roles and an `auth.uid()` fixture, applies the migration, and checks isolation between two owners who connected the same GitHub repository. A full Supabase environment will be exercised with Auth in Phase 2.
+The local database suite creates Supabase-compatible roles and an `auth.uid()` fixture, applies the migration, and checks isolation between two owners who connected the same GitHub repository. A full Supabase environment will be exercised in the identity phase.
 
 ## Asynchronous review design
 

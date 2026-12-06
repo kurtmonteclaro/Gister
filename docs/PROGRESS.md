@@ -1,5 +1,20 @@
 # Gister progress
 
+## Phase 2 · UI/UX and design system
+
+The public landing page now includes an interactive product preview with explicitly labeled demo findings, feature and workflow sections, a security overview, and a GitHub sign-in entry. The guest workspace starts at `/dashboard` and includes Overview, Repositories, Code Reviews, Security, Pull Requests, AI Assistant, and Settings. The previous findings URL redirects to Security.
+
+The workspace uses a collapsible desktop sidebar, a keyboard-operable mobile drawer, breadcrumbs, and a guest profile menu. Light, dark, and system themes apply across both surfaces. The shared UI includes metric cards, searchable and filterable tables, severity indicators, empty, loading, and error states, confirmation dialogs, and toast notifications. Appearance settings demonstrate confirmation and feedback on a local preference.
+
+| Check                                                       | Result                                                               |
+| ----------------------------------------------------------- | -------------------------------------------------------------------- |
+| `npm run format:check`, `npm run lint`, `npm run typecheck` | Passed                                                               |
+| `npm test`                                                  | 6 passed across settings and database tests                          |
+| `npm run build`                                             | Passed with Next.js 16.5.0                                           |
+| `npm run test:e2e`                                          | 8 passed on desktop and mobile Chromium against the production build |
+
+The GitHub sign-in entry explains the pending OAuth integration and offers the guest workspace. Real repository data, authentication, and analysis are scheduled in later phases. Browser verification covered Chromium.
+
 ## Phase 1 · Foundation
 
 Completed on 2026-12-06. The initial workspace contained Git metadata and no application files or commits. The foundation uses the existing repository root and main branch.
