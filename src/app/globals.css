@@ -1,5 +1,46 @@
 ﻿@import "tailwindcss";
 
+.repository-row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem 1.2rem;
+  border-bottom: 1px solid var(--border);
+}
+.repo-details {
+  min-width: 0;
+  flex: 1 1 24rem;
+  overflow-wrap: anywhere;
+}
+.repo-details h3 {
+  font-weight: 600;
+}
+.repo-details a {
+  color: var(--accent-foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.repo-details p,
+.repo-details dt {
+  color: var(--muted-foreground);
+}
+.repo-details dl,
+.repo-actions,
+.repo-select {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  align-items: center;
+}
+.repo-details dl {
+  margin-top: 0.7rem;
+  font-size: 0.85rem;
+}
+.repo-details dd {
+  font-family: var(--font-geist-mono), monospace;
+}
+
 :root {
   color-scheme: light;
   --background: light-dark(#ffffff, #0b0b0f);

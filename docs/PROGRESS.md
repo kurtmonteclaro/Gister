@@ -1,5 +1,13 @@
 # Gister progress
 
+## Phase 4 · GitHub repository integration
+
+Authenticated users can authorize repository access, browse and filter their own public GitHub repositories, import a selection, synchronize metadata, and remove local records. The workspace reads imported records from Supabase. A separate OAuth callback verifies the account and stores its credential encrypted in the private schema. The server-side Octokit adapter supports paginated repository and branch listings, git trees, and bounded text file reads.
+
+Formatting, ESLint, strict TypeScript, and the production build passed locally. All 17 Vitest tests passed, including mocked GitHub responses and PostgreSQL tests for user isolation, repeated imports, synchronization, and removal. All 14 Playwright tests passed on desktop and mobile Chromium against the production build. Browser coverage includes repository search, invalid filters, the connection entry point, and a simulated refusal of consent.
+
+Hosted migration deployment, live GitHub consent, and an import against a real account remain unverified. The [GitHub setup guide](GITHUB_SETUP.md) covers provisioning the restricted database login, adding the callback, and verifying the hosted import and sync flow.
+
 ## Phase 3 · Database architecture and authentication
 
 Implemented GitHub OAuth through Supabase SSR, PKCE callback exchange, verified workspace access, session refresh and local sign-out. Profiles and GitHub identity links synchronize through Auth triggers. Account Settings saves a display name and a default Security severity with the signed-in user's permissions.

@@ -18,6 +18,8 @@ const authFixture = `
         $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
       grant usage on schema auth to authenticated;
     `;
+const repositoriesMigration =
+  "supabase/migrations/20261207000200_repository_access.sql";
 const baseline = "supabase/migrations/20261206000100_initial_schema.sql";
 const upgrade = "supabase/migrations/20261207000100_identity_and_reviews.sql";
 
@@ -25,7 +27,7 @@ it("installs the entire schema on an empty project with RLS and no anonymous tab
   const fresh = await PGlite.create();
   try {
     await fresh.exec(authFixture);
-    for (const migration of [baseline, upgrade])
+    for (const migration of [baseline, upgrade, repositoriesMigration])
       await fresh.exec(await readFile(migration, "utf8"));
     const tables = await fresh.query<{ rls: boolean; anonymous: boolean }>(
       `select relrowsecurity as rls, has_table_privilege('anon',oid,'select') as anonymous from pg_class where relnamespace = 'public'::regnamespace and relkind='r'`,
@@ -59,6 +61,7 @@ describe("Supabase migration chain", () => {
       "insert into findings (review_id, source, severity, title, file_path) select id, 'semgrep', 'low', 'Example', 'src/app.ts' from review_runs",
     );
     await db.exec(await readFile(upgrade, "utf8"));
+    await db.exec(await readFile(repositoriesMigration, "utf8"));
     await db.exec(`
       insert into auth.identities select id, 'github', id::text from auth.users;
       insert into quality_scores(review_id,category,score) select id,'quality',75 from reviews;
@@ -115,6 +118,73 @@ describe("Supabase migration chain", () => {
         }),
       ).rejects.toThrow(/permission denied/i);
     }
+  });
+
+  it("imports idempotently, syncs a renamed repository and cannot resurrect a removed record", async () => {
+    await db.transaction(async (tx) => {
+      await tx.exec("set local role gister_repository_writer");
+      await tx.query("select set_config('gister.user_id',$1,true)", [alice]);
+      const save = async (id: string | null, name: string, time: string) =>
+        (
+          await tx.query<{ id: string | null }>(
+            "select gister_private.save_repository($1,$2,987,$3,'sample','TypeScript','main',now(),10,2,$4) as id",
+            [alice, id, name, time],
+          )
+        ).rows[0]!.id;
+      const id = await save(null, "alice/repo", "2026-12-07T01:00:00Z");
+      expect(id).toBeTruthy();
+      expect(await save(null, "alice/repo", "2026-12-07T01:00:00Z")).toBe(id);
+      expect(await save(id, "alice/renamed", "2026-12-07T02:00:00Z")).toBe(id);
+      expect(
+        await save(id, "alice/obsolete", "2026-12-07T01:00:00Z"),
+      ).toBeNull();
+      expect(
+        (
+          await tx.query(
+            "select full_name,visibility,default_branch from repositories where id=$1",
+            [id],
+          )
+        ).rows[0],
+      ).toEqual({
+        full_name: "alice/renamed",
+        visibility: "public",
+        default_branch: "main",
+      });
+      await tx.query("delete from repositories where id=$1", [id]);
+      expect(await save(id, "alice/repo", "2026-12-07T03:00:00Z")).toBeNull();
+    });
+  });
+
+  it("restricts repository metadata and private credentials to the scoped integration writer", async () => {
+    await db.transaction(async (tx) => {
+      await tx.exec("set local role gister_repository_writer");
+      await tx.query("select set_config('gister.user_id',$1,true)", [alice]);
+      const result = await tx.query(
+        "update repositories set visibility='public',stars=8 where owner_id=$1 returning id",
+        [bob],
+      );
+      expect(result.rows).toHaveLength(0);
+      await tx.query(
+        "insert into gister_private.github_credentials values($1,$1::uuid::text,'test-ciphertext')",
+        [alice],
+      );
+      await tx.query("select set_config('gister.user_id',$1,true)", [bob]);
+      expect(
+        (
+          await tx.query(
+            "select owner_id from gister_private.github_credentials",
+          )
+        ).rows,
+      ).toHaveLength(0);
+      await tx.query("select set_config('gister.user_id',$1,true)", [alice]);
+      await tx.query("delete from gister_private.github_credentials");
+    });
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.exec("set local role authenticated");
+        await tx.exec("select * from gister_private.github_credentials");
+      }),
+    ).rejects.toThrow(/permission denied/i);
   });
 
   it("isolates every owner relation and denies cross-user preference updates", async () => {

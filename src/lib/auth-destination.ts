@@ -3,6 +3,7 @@ const destinations = new Set([
   "/settings",
   "/security",
   "/repositories",
+  "/repositories/connect",
   "/reviews",
   "/pull-requests",
   "/assistant",

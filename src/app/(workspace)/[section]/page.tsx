@@ -1,17 +1,9 @@
-﻿import type { Metadata } from "next";
+import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import { FolderGit2, GitPullRequest, ListChecks, Sparkles } from "lucide-react";
+import { GitPullRequest, ListChecks, Sparkles } from "lucide-react";
 import { EmptyState } from "@/components/ui/states";
 
 const sections = {
-  repositories: {
-    title: "Repositories",
-    description: "Manage GitHub repositories in your workspace.",
-    emptyTitle: "No connected repositories",
-    emptyDescription:
-      "GitHub repository connections are planned for a future release.",
-    icon: FolderGit2,
-  },
   reviews: {
     title: "Code Reviews",
     description: "Browse review runs and their results.",

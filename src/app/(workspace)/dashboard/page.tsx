@@ -1,3 +1,4 @@
+import { importedCount } from "@/server/github/workspace";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -13,7 +14,8 @@ import { EmptyState } from "@/components/ui/states";
 
 export const metadata: Metadata = { title: "Overview" };
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  const repositories = await importedCount();
   return (
     <>
       <div className="page-heading heading-row">
@@ -29,7 +31,7 @@ export default function DashboardPage() {
       <section aria-label="Workspace totals" className="metric-grid">
         <MetricCard
           label="Repositories"
-          value={0}
+          value={repositories}
           detail="Connected repositories"
           icon={FolderGit2}
           href="/repositories"
